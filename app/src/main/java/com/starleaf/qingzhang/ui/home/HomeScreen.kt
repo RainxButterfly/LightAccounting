@@ -422,7 +422,8 @@ private fun TxnRow(item: TxnUi, onClick: () -> Unit) {
             }
         } else {
             CategoryAvatar(
-                iconKey = item.category?.iconKey ?: "more",
+                iconKey = item.category?.iconKey
+                    ?: if (txn.kind == TxnKind.INCOME) "more_income" else "more",
                 colorIndex = item.category?.colorIndex ?: 14,
                 size = 42.dp
             )

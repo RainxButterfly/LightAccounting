@@ -13,6 +13,8 @@
 package com.starleaf.qingzhang.data
 
 import androidx.room.withTransaction
+import com.starleaf.qingzhang.backup.BackupData
+import com.starleaf.qingzhang.backup.RestoreSummary
 import com.starleaf.qingzhang.importer.BillRow
 import com.starleaf.qingzhang.importer.ImportCommit
 import com.starleaf.qingzhang.logic.CategoryRules
@@ -109,23 +111,93 @@ class AppRepository(private val db: AppDatabase) {
         return true
     }
 
-    suspend fun addCategory(name: String, kind: TxnKind, iconKey: String, colorIndex: Int): Long {
-        val order = categoryDao.all().count { it.kind == kind }
-        return categoryDao.insert(
+    suspend fun addCategory(name: String, kind: TxnKind, iconKey: String, colorIndex: Int): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        val categories = categoryDao.all()
+        if (categories.any { it.kind == kind && it.name == trimmed }) return false
+        val order = categories.count { it.kind == kind }
+        categoryDao.insert(
             Category(
-                name = name.trim(),
+                name = trimmed,
                 iconKey = iconKey,
                 colorIndex = colorIndex,
                 kind = kind,
                 sortOrder = order
             )
         )
+        return true
+    }
+
+    suspend fun updateCategory(
+        category: Category,
+        name: String,
+        iconKey: String,
+        colorIndex: Int
+    ): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        val duplicate = categoryDao.all().any {
+            it.id != category.id && it.kind == category.kind && it.name == trimmed
+        }
+        if (duplicate) return false
+        categoryDao.update(
+            category.copy(name = trimmed, iconKey = iconKey, colorIndex = colorIndex)
+        )
+        return true
     }
 
     suspend fun deleteCategory(id: Long): Boolean {
         if (txnDao.countForCategory(id) > 0) return false
         categoryDao.delete(id)
         return true
+    }
+
+    suspend fun exportBackup(): BackupData = db.withTransaction {
+        BackupData(
+            books = bookDao.all(),
+            accounts = accountDao.all(),
+            categories = categoryDao.all(),
+            txns = txnDao.all()
+        )
+    }
+
+    suspend fun restoreBackup(data: BackupData): RestoreSummary = db.withTransaction {
+        txnDao.clear()
+        categoryDao.clear()
+        accountDao.clear()
+        bookDao.clear()
+
+        data.books.forEach { bookDao.insert(it) }
+        data.accounts.forEach { accountDao.insert(it) }
+        data.categories.forEach { categoryDao.insert(it) }
+
+        val bookIds = data.books.map { it.id }.toSet()
+        val accountIds = data.accounts.map { it.id }.toSet()
+        val categoryIds = data.categories.map { it.id }.toSet()
+        val fallbackBook = data.books.first().id
+        val fallbackAccount = data.accounts.first().id
+
+        var inserted = 0
+        data.txns.forEach { txn ->
+            val accountExists = txn.accountId in accountIds
+            val fixed = txn.copy(
+                bookId = if (txn.bookId in bookIds) txn.bookId else fallbackBook,
+                accountId = if (accountExists) txn.accountId else fallbackAccount,
+                toAccountId = txn.toAccountId?.takeIf {
+                    it in accountIds && it != (if (accountExists) txn.accountId else fallbackAccount)
+                },
+                categoryId = txn.categoryId?.takeIf { it in categoryIds }
+            )
+            val id = txnDao.insert(fixed)
+            if (id != -1L) inserted++
+        }
+        RestoreSummary(
+            books = data.books.size,
+            accounts = data.accounts.size,
+            categories = data.categories.size,
+            txns = inserted
+        )
     }
 
     suspend fun confirmPending(id: Long) {

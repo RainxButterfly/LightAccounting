@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -105,14 +106,14 @@ fun AssetsScreen(viewModel: AppViewModel) {
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = "¥",
+                                text = if (total < 0) "-¥" else "¥",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = InkSoft,
                                 modifier = Modifier.padding(bottom = 7.dp, end = 4.dp)
                             )
                             Text(
-                                text = (if (total < 0) "-¥" else "¥") + Money.format(abs(total)),
+                                text = Money.format(abs(total)),
                                 fontSize = 36.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (total < 0) Danger else Ink,
@@ -154,7 +155,7 @@ fun AssetsScreen(viewModel: AppViewModel) {
         if (accounts.isEmpty()) {
             item {
                 EmptyState(
-                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    icon = Icons.Rounded.AccountBalanceWallet,
                     title = "还没有账户",
                     hint = "添加支付宝、微信或银行卡"
                 )

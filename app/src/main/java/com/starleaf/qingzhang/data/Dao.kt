@@ -39,6 +39,9 @@ interface BookDao {
 
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM books")
+    suspend fun clear()
 }
 
 @Dao
@@ -60,6 +63,9 @@ interface AccountDao {
 
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM accounts")
+    suspend fun clear()
 }
 
 @Dao
@@ -76,8 +82,14 @@ interface CategoryDao {
     @Insert
     suspend fun insert(category: Category): Long
 
+    @Update
+    suspend fun update(category: Category)
+
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM categories")
+    suspend fun clear()
 }
 
 @Dao
@@ -90,6 +102,9 @@ interface TxnDao {
 
     @Query("SELECT * FROM txns WHERE status = 'PENDING' ORDER BY time DESC")
     fun observePending(): Flow<List<Txn>>
+
+    @Query("SELECT * FROM txns ORDER BY id ASC")
+    suspend fun all(): List<Txn>
 
     @Query("SELECT * FROM txns WHERE id = :id")
     suspend fun byId(id: Long): Txn?
@@ -111,6 +126,9 @@ interface TxnDao {
 
     @Query("DELETE FROM txns WHERE bookId = :bookId")
     suspend fun deleteByBook(bookId: Long)
+
+    @Query("DELETE FROM txns")
+    suspend fun clear()
 
     @Query("SELECT COUNT(*) FROM txns WHERE accountId = :accountId OR toAccountId = :accountId")
     suspend fun countForAccount(accountId: Long): Int

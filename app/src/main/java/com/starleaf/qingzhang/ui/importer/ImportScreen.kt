@@ -380,12 +380,11 @@ fun ImportScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                                                 row.accountName?.takeIf { it.isNotBlank() }
                                                     ?.let { append(it).append(" · ") }
                                                 val date = Dates.toLocalDate(row.time)
-                                                append(Dates.timeLabel(row.time))
-                                                append(" · ")
                                                 append(date.monthValue)
                                                 append("月")
                                                 append(date.dayOfMonth)
-                                                append("日")
+                                                append("日 ")
+                                                append(Dates.timeLabel(row.time))
                                             },
                                             fontSize = 10.sp,
                                             color = InkFaint

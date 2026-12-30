@@ -19,6 +19,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.starleaf.qingzhang.QingZhangApp
+import com.starleaf.qingzhang.backup.BackupCodec
+import com.starleaf.qingzhang.backup.BackupData
+import com.starleaf.qingzhang.backup.BackupException
 import com.starleaf.qingzhang.data.Account
 import com.starleaf.qingzhang.data.AccountType
 import com.starleaf.qingzhang.data.Book
@@ -38,6 +41,7 @@ import com.starleaf.qingzhang.update.UpdateInstaller
 import com.starleaf.qingzhang.update.UpdateUiState
 import com.starleaf.qingzhang.util.Dates
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,6 +55,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.time.YearMonth
 
 data class AccountUi(val account: Account, val balance: Long)
@@ -234,6 +240,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearMessage() {
         _message.value = null
+    }
+
+    fun showMessage(text: String) {
+        _message.value = text
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -459,18 +469,87 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun addCategory(name: String, kind: TxnKind, iconKey: String, colorIndex: Int) {
         if (name.isBlank()) return
         viewModelScope.launch {
-            val exists = categories.value.any { it.name == name.trim() && it.kind == kind }
-            if (exists) {
+            if (!repo.addCategory(name, kind, iconKey, colorIndex)) {
                 _message.value = "已经有同名分类了"
-                return@launch
             }
-            repo.addCategory(name, kind, iconKey, colorIndex)
+        }
+    }
+
+    fun updateCategory(
+        category: Category,
+        name: String,
+        iconKey: String,
+        colorIndex: Int
+    ) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            if (!repo.updateCategory(category, name, iconKey, colorIndex)) {
+                _message.value = "已经有同名分类了"
+            }
         }
     }
 
     fun deleteCategory(id: Long) {
         viewModelScope.launch {
             if (!repo.deleteCategory(id)) _message.value = "这个分类下还有流水，不能删除"
+        }
+    }
+
+    suspend fun exportBackupTo(context: Context, uri: Uri): Result<BackupData> =
+        withContext(Dispatchers.IO) {
+            try {
+                val data = repo.exportBackup()
+                val json = BackupCodec.encode(data, appVersion)
+                val stream = context.contentResolver.openOutputStream(uri)
+                    ?: throw BackupException("无法写入备份文件")
+                stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                Result.success(data)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    suspend fun readBackupFrom(context: Context, uri: Uri): Result<BackupData> =
+        withContext(Dispatchers.IO) {
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > BackupCodec.MAX_BYTES) {
+                            throw BackupException("备份文件过大")
+                        }
+                        out.write(buffer, 0, read)
+                    }
+                    out.toByteArray()
+                } ?: throw BackupException("无法读取备份文件")
+                Result.success(BackupCodec.decode(String(bytes, Charsets.UTF_8)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    fun restoreBackup(data: BackupData) {
+        viewModelScope.launch {
+            try {
+                val summary = repo.restoreBackup(data)
+                val firstId = repo.firstBookId() ?: 0L
+                selectBook(firstId)
+                month.value = YearMonth.now()
+                _message.value = "已导入 ${summary.books} 个账本、${summary.txns} 条记录"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _message.value = "导入失败：${e.message ?: "未知错误"}"
+            }
         }
     }
 

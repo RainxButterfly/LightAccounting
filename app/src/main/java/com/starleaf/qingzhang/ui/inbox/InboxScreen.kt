@@ -151,7 +151,8 @@ private fun PendingCard(item: TxnUi, onEdit: () -> Unit, onDiscard: () -> Unit) 
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CategoryAvatar(
-                    iconKey = item.category?.iconKey ?: "more",
+                    iconKey = item.category?.iconKey
+                        ?: if (txn.kind == TxnKind.INCOME) "more_income" else "more",
                     colorIndex = item.category?.colorIndex ?: 14,
                     size = 42.dp
                 )

@@ -1,12 +1,11 @@
 {
-  "version": "1.0.1",
-  "notes": "更换应用图标与欢迎页品牌形象；支持导入钱迹等应用导出的 CSV / JSON 账单；新增更新日志页面，检查更新与更新日志合并到同一入口。",
-  "apk": "https://github.com/RainxButterfly/LightAccounting/releases/download/v1.0.1/qingzhang-v1.0.1.apk",
+  "version": "1.0.2",
+  "notes": "新增全量数据导出与导入，换设备可通过 JSON 备份迁移账本、账户、分类和流水；分类支持自定义名称、图标和颜色；修复分类图标重复错配与资产页金额符号重复显示等问题。",
+  "apk": "https://github.com/RainxButterfly/LightAccounting/releases/download/v1.0.2/qingzhang-v1.0.2.apk",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/RainxButterfly/LightAccounting/releases/download/v1.0.1/qingzhang-v1.0.1.apk",
-    "https://ghfast.top/https://github.com/RainxButterfly/LightAccounting/releases/download/v1.0.1/qingzhang-v1.0.1.apk",
-    "https://github.moeyy.xyz/https://github.com/RainxButterfly/LightAccounting/releases/download/v1.0.1/qingzhang-v1.0.1.apk"
+    "https://gh-proxy.com/https://github.com/RainxButterfly/LightAccounting/releases/download/v1.0.2/qingzhang-v1.0.2.apk",
+    "https://ghfast.top/https://github.com/RainxButterfly/LightAccounting/releases/download/v1.0.2/qingzhang-v1.0.2.apk",
+    "https://github.moeyy.xyz/https://github.com/RainxButterfly/LightAccounting/releases/download/v1.0.2/qingzhang-v1.0.2.apk"
   ],
-  "sha256": "56f0926e305b54d96b495b755b6f549170389fc73b8595c3a345178afcfc2a24"
+  "sha256": "87209d8ff1f97c1e13c955dcea733dc492544ad05e66d54e7fc77a94758726a7"
 }
-

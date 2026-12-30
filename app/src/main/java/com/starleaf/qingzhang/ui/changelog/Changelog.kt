@@ -22,6 +22,16 @@ object Changelog {
 
     val entries = listOf(
         ChangelogEntry(
+            version = "1.0.2",
+            date = "2026-12-30",
+            changes = listOf(
+                "新增全量数据导出与导入，换设备可通过 JSON 备份迁移账本、账户、分类和流水",
+                "分类支持自定义名称、图标和颜色，点击分类即可编辑",
+                "修复分类图标重复错配、空状态图标错误",
+                "修复资产页金额符号重复显示等文字问题"
+            )
+        ),
+        ChangelogEntry(
             version = "1.0.1",
             date = "2026-11-01",
             changes = listOf(

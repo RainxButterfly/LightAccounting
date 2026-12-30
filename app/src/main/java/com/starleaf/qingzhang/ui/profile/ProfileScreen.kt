@@ -16,6 +16,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,12 +42,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -59,6 +63,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,9 +81,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starleaf.qingzhang.AppInfo
 import com.starleaf.qingzhang.R
+import com.starleaf.qingzhang.backup.BackupData
 import com.starleaf.qingzhang.ui.AppViewModel
 import com.starleaf.qingzhang.ui.changelog.Changelog
 import com.starleaf.qingzhang.ui.components.AppCard
+import com.starleaf.qingzhang.ui.components.ConfirmDialog
 import com.starleaf.qingzhang.ui.components.GroupTitle
 import com.starleaf.qingzhang.ui.components.SettingsRow
 import com.starleaf.qingzhang.ui.theme.AmberDeep
@@ -90,6 +97,9 @@ import com.starleaf.qingzhang.ui.theme.InkSoft
 import com.starleaf.qingzhang.ui.theme.Line
 import com.starleaf.qingzhang.ui.theme.ThemeMode
 import com.starleaf.qingzhang.update.UpdateUiState
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun ProfileScreen(
@@ -122,6 +132,45 @@ fun ProfileScreen(
 
     var showAbout by remember { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
+
+    val scope = rememberCoroutineScope()
+    var backupBusy by remember { mutableStateOf(false) }
+    var importingBackup by remember { mutableStateOf<BackupData?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            backupBusy = true
+            scope.launch {
+                val result = viewModel.exportBackupTo(context, uri)
+                backupBusy = false
+                result.onSuccess { data ->
+                    viewModel.showMessage(
+                        "已导出 ${data.books.size} 个账本、${data.txns.size} 条记录"
+                    )
+                }.onFailure { error ->
+                    viewModel.showMessage("导出失败：${error.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            backupBusy = true
+            scope.launch {
+                val result = viewModel.readBackupFrom(context, uri)
+                backupBusy = false
+                result.onSuccess { importingBackup = it }
+                    .onFailure { error ->
+                        viewModel.showMessage("读取备份失败：${error.message ?: "文件格式不正确"}")
+                    }
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -198,6 +247,35 @@ fun ProfileScreen(
                         onClick = onOpenImport
                     )
                 }
+                Spacer(Modifier.height(20.dp))
+                GroupTitle("数据备份")
+                AppCard {
+                    SettingsRow(
+                        icon = Icons.Rounded.Backup,
+                        title = if (backupBusy) "正在处理…" else "导出备份",
+                        value = "JSON",
+                        tint = AmberDeep,
+                        onClick = {
+                            if (!backupBusy) exportLauncher.launch(backupFileName())
+                        }
+                    )
+                    Divider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Restore,
+                        title = "导入备份",
+                        value = "覆盖当前数据",
+                        onClick = {
+                            if (!backupBusy) importLauncher.launch(arrayOf("*/*"))
+                        }
+                    )
+                }
+                Text(
+                    text = "备份包含全部账本、账户、分类和流水，换设备后在这里导入即可恢复。",
+                    fontSize = 11.sp,
+                    color = InkFaint,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)
+                )
                 Spacer(Modifier.height(20.dp))
                 GroupTitle("自动记账")
                 AppCard {
@@ -367,7 +445,7 @@ fun ProfileScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "账本数据仅保存在这台设备上",
+                    text = "数据保存在本机，可通过备份迁移设备",
                     fontSize = 11.sp,
                     color = InkFaint,
                     modifier = Modifier.fillMaxWidth(),
@@ -431,7 +509,7 @@ fun ProfileScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "账本和流水只保存在本机，联网仅用于检查更新，不会上传记账数据。\n\n账单导入支持支付宝、微信官方账单，以及钱迹等应用导出的 CSV / JSON；通知自动记账只读取微信支付和支付宝的付款通知，不读取聊天内容。",
+                        text = "账本和流水只保存在本机，联网仅用于检查更新，不会上传记账数据。\n\n导出备份会在本机生成 JSON 文件，由你自行保存到其他位置；导入备份会用文件内容覆盖本机全部数据。\n\n账单导入支持支付宝、微信官方账单，以及钱迹等应用导出的 CSV / JSON；通知自动记账只读取微信支付和支付宝的付款通知，不读取聊天内容。",
                         fontSize = 12.sp,
                         color = InkSoft,
                         lineHeight = 19.sp
@@ -495,7 +573,23 @@ fun ProfileScreen(
             }
         )
     }
+
+    importingBackup?.let { data ->
+        ConfirmDialog(
+            title = "导入备份？",
+            text = "备份包含 ${data.books.size} 个账本、${data.txns.size} 条记录。导入后会覆盖当前设备上的全部账本、账户、分类和流水，且无法撤销。",
+            confirmText = "覆盖导入",
+            danger = true,
+            onDismiss = { importingBackup = null },
+            onConfirm = { viewModel.restoreBackup(data) }
+        )
+    }
 }
+
+private fun backupFileName(): String =
+    "qingzhang-backup-" +
+        LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")) +
+        ".json"
 
 @Composable
 private fun Divider() {
